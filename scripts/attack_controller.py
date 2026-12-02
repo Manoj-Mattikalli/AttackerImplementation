@@ -1,7 +1,9 @@
-import json
-import sys
-from pathlib import Path
 
+import sys
+import os
+import json
+
+from pathlib import Path
 
 # ==========================================
 # PROJECT PATH
@@ -17,114 +19,12 @@ sys.path.insert(0, str(PROJECT_ROOT))
 # ==========================================
 
 from scenarios.port_scan import execute_port_scan
-from scenarios.tcp_burst import execute_tcp_burst
+from scenarios.slowloris import execute_slowloris
+from scenarios.ddos import execute_ddos
 
 
 # ==========================================
-# SCENARIO REGISTRY
-# ==========================================
-
-SCENARIOS = {
-    "1": {
-        "name": "Port Scan",
-        "handler": execute_port_scan,
-        "requires": [
-            "target",
-            "ports",
-            "scan_type",
-            "scan_rounds",
-            "delay_between_rounds"
-        ]
-    },
-
-    "2": {
-        "name": "TCP Burst",
-        "handler": execute_tcp_burst,
-        "requires": [
-            "target",
-            "port",
-            "count"
-        ]
-    }
-}
-
-
-# ==========================================
-# VALIDATE SCENARIO REGISTRY
-# ==========================================
-
-for key, scenario in SCENARIOS.items():
-
-    if "name" not in scenario:
-
-        print(
-            f"\nERROR: Scenario {key} "
-            f"is missing a name."
-        )
-
-        sys.exit(1)
-
-    if "handler" not in scenario:
-
-        print(
-            f"\nERROR: Scenario {key} "
-            f"is missing a handler."
-        )
-
-        sys.exit(1)
-
-    if "requires" not in scenario:
-
-        print(
-            f"\nERROR: Scenario {key} "
-            f"is missing required parameters."
-        )
-
-        sys.exit(1)
-
-
-# ==========================================
-# VALIDATE SCENARIO REQUIREMENTS
-# ==========================================
-
-def validate_scenario_requirements(
-    scenario_key,
-    scenario,
-    config
-):
-
-    required_parameters = scenario.get(
-        "requires",
-        []
-    )
-
-    missing_parameters = [
-        parameter
-        for parameter in required_parameters
-        if parameter not in config
-    ]
-
-    if missing_parameters:
-
-        print(
-            f"\nERROR: Scenario "
-            f"{scenario_key} is missing "
-            f"required configuration:"
-        )
-
-        for parameter in missing_parameters:
-
-            print(
-                f" - {parameter}"
-            )
-
-        return False
-
-    return True
-
-
-# ==========================================
-# CONFIGURATION
+# CONFIGURATION FILE
 # ==========================================
 
 CONFIG_FILE = PROJECT_ROOT / "config.json"
@@ -147,10 +47,7 @@ try:
 
 except FileNotFoundError:
 
-    print(
-        "\nERROR: Configuration file not found:"
-    )
-
+    print("\nERROR: Configuration file not found.")
     print(CONFIG_FILE)
 
     sys.exit(1)
@@ -158,15 +55,148 @@ except FileNotFoundError:
 
 except json.JSONDecodeError:
 
-    print(
-        "\nERROR: config.json contains invalid JSON."
-    )
+    print("\nERROR: config.json contains invalid JSON.")
 
     sys.exit(1)
 
 
 # ==========================================
-# VALIDATE REQUIRED CONFIGURATION FIELDS
+# SCENARIO REGISTRY
+# ==========================================
+
+SCENARIOS = {
+
+    "1": {
+        "name": "Port Scan",
+
+        "handler": execute_port_scan,
+
+        "requires": [
+            "target",
+            "ports",
+            "scan_type",
+            "scan_rounds",
+            "delay_between_rounds"
+        ],
+
+        "pass_config": False
+    },
+
+
+    "2": {
+        "name": "Slowloris",
+
+        "handler": execute_slowloris,
+
+        "requires": [
+            "slowloris_sample_count"
+        ],
+
+        "pass_config": False
+    },
+
+
+    "3": {
+        "name": "DDOS",
+
+        "handler": execute_ddos,
+
+        "requires": [
+            "target",
+            "port",
+            "ddos_duration",
+            "ddos_requests_per_second",
+            "ddos_max_requests",
+            "ddos_timeout"
+        ],
+
+        "pass_config": True
+    }
+
+}
+
+
+# ==========================================
+# VALIDATE SCENARIO REGISTRY
+# ==========================================
+
+for key, scenario in SCENARIOS.items():
+
+    if "name" not in scenario:
+
+        print(
+            f"\nERROR: Scenario {key} "
+            "is missing a name."
+        )
+
+        sys.exit(1)
+
+
+    if "handler" not in scenario:
+
+        print(
+            f"\nERROR: Scenario {key} "
+            "is missing a handler."
+        )
+
+        sys.exit(1)
+
+
+    if "requires" not in scenario:
+
+        print(
+            f"\nERROR: Scenario {key} "
+            "is missing required parameters."
+        )
+
+        sys.exit(1)
+
+
+# ==========================================
+# VALIDATE SCENARIO REQUIREMENTS
+# ==========================================
+
+def validate_scenario_requirements(
+    scenario_key,
+    scenario,
+    config
+):
+
+    required_parameters = scenario.get(
+        "requires",
+        []
+    )
+
+    missing_parameters = [
+
+        parameter
+
+        for parameter in required_parameters
+
+        if parameter not in config
+
+    ]
+
+
+    if missing_parameters:
+
+        print(
+            f"\nERROR: Scenario {scenario_key} "
+            "is missing required configuration:"
+        )
+
+        for parameter in missing_parameters:
+
+            print(f" - {parameter}")
+
+        return False
+
+
+    return True
+
+
+# ==========================================
+# VALIDATE GLOBAL CONFIGURATION
 # ==========================================
 
 REQUIRED_FIELDS = [
@@ -177,23 +207,23 @@ REQUIRED_FIELDS = [
 
 
 missing_fields = [
+
     field
+
     for field in REQUIRED_FIELDS
+
     if field not in config
+
 ]
 
 
 if missing_fields:
 
-    print(
-        "\nERROR: Missing configuration fields:"
-    )
+    print("\nERROR: Missing configuration fields:")
 
     for field in missing_fields:
 
-        print(
-            f" - {field}"
-        )
+        print(f" - {field}")
 
     sys.exit(1)
 
@@ -210,23 +240,19 @@ SCAN_TYPE = config["scan_type"]
 
 
 # ==========================================
-# VALIDATE BASIC CONFIGURATION VALUES
+# VALIDATE BASIC CONFIGURATION
 # ==========================================
 
 if not isinstance(TARGET, str) or not TARGET.strip():
 
-    print(
-        "\nERROR: Target cannot be empty."
-    )
+    print("\nERROR: Target cannot be empty.")
 
     sys.exit(1)
 
 
 if not isinstance(PORTS, str) or not PORTS.strip():
 
-    print(
-        "\nERROR: Ports cannot be empty."
-    )
+    print("\nERROR: Ports cannot be empty.")
 
     sys.exit(1)
 
@@ -242,13 +268,9 @@ SUPPORTED_SCAN_TYPES = [
 
 if SCAN_TYPE not in SUPPORTED_SCAN_TYPES:
 
-    print(
-        "\nERROR: Unsupported scan type."
-    )
+    print("\nERROR: Unsupported scan type.")
 
-    print(
-        f"Received: {SCAN_TYPE}"
-    )
+    print(f"Received: {SCAN_TYPE}")
 
     print(
         "Supported scan types:",
@@ -262,32 +284,7 @@ if SCAN_TYPE not in SUPPORTED_SCAN_TYPES:
 # VALIDATE PORT SCAN SETTINGS
 # ==========================================
 
-if "scan_rounds" in config:
-
-    scan_rounds = config["scan_rounds"]
-
-    if (
-        not isinstance(scan_rounds, int)
-        or isinstance(scan_rounds, bool)
-    ):
-
-        print(
-            "\nERROR: scan_rounds must be "
-            "an integer."
-        )
-
-        sys.exit(1)
-
-    if scan_rounds < 1:
-
-        print(
-            "\nERROR: scan_rounds must be "
-            "at least 1."
-        )
-
-        sys.exit(1)
-
-else:
+if "scan_rounds" not in config:
 
     print(
         "\nERROR: scan_rounds is missing "
@@ -297,41 +294,54 @@ else:
     sys.exit(1)
 
 
-if "delay_between_rounds" in config:
+scan_rounds = config["scan_rounds"]
 
-    delay_between_rounds = config[
-        "delay_between_rounds"
-    ]
 
-    if (
-        not isinstance(
-            delay_between_rounds,
-            (int, float)
-        )
-        or isinstance(delay_between_rounds, bool)
-    ):
+if (
+    not isinstance(scan_rounds, int)
+    or isinstance(scan_rounds, bool)
+    or scan_rounds < 1
+):
 
-        print(
-            "\nERROR: delay_between_rounds "
-            "must be a number."
-        )
+    print(
+        "\nERROR: scan_rounds must be "
+        "a positive integer."
+    )
 
-        sys.exit(1)
+    sys.exit(1)
 
-    if delay_between_rounds < 0:
 
-        print(
-            "\nERROR: delay_between_rounds "
-            "cannot be negative."
-        )
+# ==========================================
+# VALIDATE DELAY BETWEEN ROUNDS
+# ==========================================
 
-        sys.exit(1)
+if "delay_between_rounds" not in config:
 
-else:
+    print(
+        "\nERROR: delay_between_rounds is "
+        "missing from config.json."
+    )
+
+    sys.exit(1)
+
+
+delay_between_rounds = config[
+    "delay_between_rounds"
+]
+
+
+if (
+    not isinstance(
+        delay_between_rounds,
+        (int, float)
+    )
+    or isinstance(delay_between_rounds, bool)
+    or delay_between_rounds < 0
+):
 
     print(
         "\nERROR: delay_between_rounds "
-        "is missing from config.json."
+        "must be a non-negative number."
     )
 
     sys.exit(1)
@@ -359,12 +369,13 @@ def show_menu():
         "\nAvailable Attack Scenarios:"
     )
 
+
     for key, scenario in SCENARIOS.items():
 
         print(
-            f"{key}. "
-            f"{scenario['name']}"
+            f"{key}. {scenario['name']}"
         )
+
 
     exit_option = len(SCENARIOS) + 1
 
@@ -396,6 +407,7 @@ def main():
             len(SCENARIOS) + 1
         )
 
+
         if choice == exit_option:
 
             print(
@@ -406,60 +418,85 @@ def main():
 
 
         # ==================================
-        # ATTACK SCENARIO
+        # INVALID OPTION
         # ==================================
 
-        elif choice in SCENARIOS:
-
-            scenario = SCENARIOS[choice]
-
-
-            # ==================================
-            # VALIDATE REQUIREMENTS
-            # ==================================
-
-            if not validate_scenario_requirements(
-                choice,
-                scenario,
-                config
-            ):
-
-                continue
-
+        if choice not in SCENARIOS:
 
             print(
-                f"\nStarting "
-                f"{scenario['name']} Scenario..."
+                "\nInvalid choice. "
+                "Please select a valid attack."
             )
 
+            continue
 
-            # ==================================
-            # PREPARE SCENARIO PARAMETERS
-            # ==================================
 
-            scenario_arguments = []
+        # ==================================
+        # SELECT SCENARIO
+        # ==================================
 
-            for parameter in scenario["requires"]:
+        scenario = SCENARIOS[choice]
 
-                scenario_arguments.append(
-                    config[parameter]
+
+        # ==================================
+        # VALIDATE REQUIREMENTS
+        # ==================================
+
+        if not validate_scenario_requirements(
+            choice,
+            scenario,
+            config
+        ):
+
+            continue
+
+
+        print(
+            f"\nStarting "
+            f"{scenario['name']} Scenario..."
+        )
+
+
+        # ==================================
+        # EXECUTE SCENARIO
+        # ==================================
+
+        try:
+
+            # DDoS simulator receives complete config.
+            if scenario["pass_config"]:
+
+                result = scenario["handler"](
+                    config
                 )
 
 
-            # ==================================
-            # EXECUTE SCENARIO
-            # ==================================
+            # Existing scenarios receive individual
+            # configuration parameters.
+            else:
 
-            result = scenario["handler"](
-                *scenario_arguments
-            )
+                scenario_arguments = [
+
+                    config[parameter]
+
+                    for parameter in scenario["requires"]
+
+                ]
+
+
+                result = scenario["handler"](
+                    *scenario_arguments
+                )
 
 
             # ==================================
             # DISPLAY FINAL STATUS
             # ==================================
 
-            if result.get("success"):
+            if (
+                isinstance(result, dict)
+                and result.get("success")
+            ):
 
                 print(
                     "\n[+] Scenario completed successfully."
@@ -473,15 +510,10 @@ def main():
                 )
 
 
-        # ==================================
-        # INVALID OPTION
-        # ==================================
-
-        else:
+        except Exception as error:
 
             print(
-                "\nInvalid choice. "
-                "Please select a valid attack."
+                f"\n[!] Scenario execution failed: {error}"
             )
 
 

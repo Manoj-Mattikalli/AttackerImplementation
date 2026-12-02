@@ -5,5 +5,11 @@
     "port": 8080,
     "count": 10,
     "scan_rounds": 5,
-    "delay_between_rounds": 2
+    "delay_between_rounds": 2,
+    "slowloris_sample_count": 100,
+
+    "ddos_duration": 15,
+    "ddos_requests_per_second": 2,
+    "ddos_max_requests": 30,
+    "ddos_timeout": 3
 }
